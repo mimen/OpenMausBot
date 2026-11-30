@@ -340,6 +340,16 @@ describe("harness HTTP API", () => {
     }));
   });
 
+  it("rejects a fractional search limit instead of failing the query", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const fractional = await api("GET", `/api/search?q=${encodeURIComponent("nice to meet")}&limit=1.5`);
+    expect(fractional.status).toBe(400);
+    expect(fractional.body.hits).toBeUndefined();
+    const one = await api("GET", `/api/search?q=${encodeURIComponent("nice to meet")}&limit=1`);
+    expect(one.status).toBe(200);
+    expect(one.body.hits.some((hit: { botId?: string }) => hit.botId === bot.id)).toBe(true);
+  });
+
   it("searches transcripts and exports a conversation", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     // every new bot opens with a seeded greeting — a known searchable string

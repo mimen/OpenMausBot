@@ -3072,7 +3072,13 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && path === "/api/search") {
       const q = url.searchParams.get("q") ?? "";
       const rawLimit = url.searchParams.get("limit");
-      const limit = rawLimit ? Math.min(Math.max(Number(rawLimit) || 0, 1), 100) : 40;
+      // node:sqlite rejects a non-integer LIMIT bind ("datatype mismatch"),
+      // and the handler would turn that into HTTP 500.
+      const parsedLimit = rawLimit ? Number(rawLimit) : 40;
+      if (!Number.isInteger(parsedLimit) || parsedLimit < 1) {
+        return json(res, 400, { error: "limit must be a whole number from 1 to 100" });
+      }
+      const limit = Math.min(parsedLimit, 100);
       // whether each hit sits on its thread's visible branch — a click on
       // one that does not has to switch versions first (and only then)
       const activePaths = new Map<string, Set<string>>();
