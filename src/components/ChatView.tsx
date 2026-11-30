@@ -930,7 +930,8 @@ export function ChatView({ bot }: { bot: Bot }) {
           )}
           {bot.busy && <Loader2 size={14} className="animate-spin text-ink-secondary" />}
         </div>
-        <div className="flex min-w-0 items-center gap-2" style={noDrag}>
+        {/* Wraps on phones instead of pushing the page sideways. */}
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-nowrap" style={noDrag}>
           {bot.busy && (
             <button
               onClick={() => dispatch({ type: "interrupt", botId: bot.id })}
