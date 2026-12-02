@@ -34,6 +34,8 @@ export function readBody(req: IncomingMessage): Promise<any> {
       } catch {
         return fail(400, "invalid JSON body");
       }
+      // `null` parses. Callers read `body.text` and that throw becomes HTTP 500.
+      if (body === null) return fail(400, "JSON body must be an object");
       done = true;
       resolve(body);
     });

@@ -46,4 +46,36 @@ describe("readBody", () => {
     expect(resp).toContain("héllo");
     expect(resp).not.toContain("\uFFFD");
   });
+
+  // JSON `null` is a value. Callers do `body.text` and that throws, which the
+  // request handler reports as HTTP 500.
+  it("rejects a JSON null body", async () => {
+    const server = createServer(async (req, res) => {
+      try {
+        const body = await readBody(req);
+        const text = String(body.text ?? "");
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(text);
+      } catch (error) {
+        // SAFETY: readBody rejects with `{ status }`. Any other throw is a 500.
+        const status = (error as { status?: number }).status ?? 500;
+        res.writeHead(status, { "content-type": "text/plain" });
+        res.end(error instanceof Error ? error.message : String(error));
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const addr = server.address();
+    if (addr === null) throw new Error("no port");
+    // SAFETY: listen(0) on an IP host returns AddressInfo, never a pipe path.
+    const port = (addr as AddressInfo).port;
+    const response = await fetch(`http://127.0.0.1:${port}/`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "null",
+    });
+    const text = await response.text();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    expect(response.status).toBe(400);
+    expect(text).not.toContain("Cannot read properties of null");
+  });
 });
