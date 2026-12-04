@@ -159,6 +159,23 @@ describe("RoutineManager", () => {
     });
   });
 
+  it("still runs a due slot when a rename lands before the tick", async () => {
+    const h = harness();
+    const routine = h.manager.create({
+      name: "Daily check",
+      prompt: "Check it",
+      botId: "maus-4",
+      schedule: { type: "daily", time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] },
+    });
+    const due = routine.nextRunAt!;
+    h.setNow(due + 1000);
+    h.manager.update(routine.id, { name: "Renamed check" });
+    await h.manager.tick();
+
+    expect(h.manager.listRuns().map((run) => run.scheduledFor)).toContain(due);
+    expect(h.started).toHaveLength(1);
+  });
+
   it("snapshots and dispatches the selected execution machine", async () => {
     const h = harness();
     h.setBot("busy");

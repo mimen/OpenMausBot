@@ -125,6 +125,13 @@ function cleanSchedule(schedule: RoutineSchedule): RoutineSchedule {
   throw new Error("Choose a supported schedule");
 }
 
+function sameSchedule(a: RoutineSchedule, b: RoutineSchedule): boolean {
+  if (a.type !== b.type) return false;
+  if (a.type === "once" && b.type === "once") return a.at === b.at;
+  if (a.type === "daily" && b.type === "daily") return a.time === b.time && a.weekdays.join() === b.weekdays.join();
+  return false;
+}
+
 /** Next wall-clock occurrence in this computer's timezone, strictly after `after`. */
 export function nextOccurrence(schedule: RoutineSchedule, after: number): number | null {
   if (schedule.type === "once") return schedule.at > after ? schedule.at : null;
@@ -251,8 +258,12 @@ export class RoutineManager {
       durationMinutes: patch.durationMinutes ?? routine.durationMinutes,
     });
     if (this.options.botState(clean.botId) === "missing") throw new Error("That bot no longer exists");
+    // A rename must not skip a slot that is already due. Recompute only when
+    // the schedule or the enabled flag changed; tick still owns a due head.
+    const keepNext =
+      clean.enabled && routine.enabled && routine.nextRunAt != null && sameSchedule(routine.schedule, clean.schedule);
     Object.assign(routine, clean, {
-      nextRunAt: clean.enabled ? this.initialOccurrence(clean.schedule, this.now()) : null,
+      nextRunAt: !clean.enabled ? null : keepNext ? routine.nextRunAt : this.initialOccurrence(clean.schedule, this.now()),
       updatedAt: this.now(),
     });
     if (patch.enabled === false) {
