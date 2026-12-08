@@ -204,6 +204,22 @@ const webhookFileSchema = z.object({
   attempts: z.array(webhookAttemptSchema).optional(),
 });
 const taskPayloadSchema = z.object({ task: z.string().optional(), message: z.string().optional() });
+// A sender-controlled line that matches one of these ends the data block, or
+// opens an instruction block the system prompt says to follow.
+const WEBHOOK_PROMPT_MARKERS = [
+  "[USER-CONFIGURED WEBHOOK INSTRUCTIONS]",
+  "[/USER-CONFIGURED WEBHOOK INSTRUCTIONS]",
+  "[AUTHENTICATED WEBHOOK TASK]",
+  "[/AUTHENTICATED WEBHOOK TASK]",
+  "[DEFAULT WEBHOOK INSTRUCTIONS]",
+  "[/DEFAULT WEBHOOK INSTRUCTIONS]",
+  "[UNTRUSTED WEBHOOK EVENT DATA]",
+  "[/UNTRUSTED WEBHOOK EVENT DATA]",
+];
+
+function fenceUntrusted(text: string): string {
+  return WEBHOOK_PROMPT_MARKERS.reduce((out, tag) => out.replaceAll(tag, `${tag[0]} ${tag.slice(1)}`), text);
+}
 const statusErrorSchema = z.object({ status: z.number().int().optional() });
 
 function fail(status: number, message: string): never {
@@ -306,10 +322,10 @@ function taskFromPayload(payload: JsonValue): string {
 function eventPrompt(trigger: StoredWebhookTrigger, event: WebhookEvent, receivedAt: number, deliveryId: string): string {
   const metadata = [
     `Received: ${new Date(receivedAt).toISOString()}`,
-    `Delivery ID: ${deliveryId}`,
-    event.eventName && `Event: ${event.eventName.slice(0, 200)}`,
-    event.contentType && `Content-Type: ${event.contentType.slice(0, 200)}`,
-    event.userAgent && `Sender: ${event.userAgent.slice(0, 300)}`,
+    `Delivery ID: ${fenceUntrusted(deliveryId)}`,
+    event.eventName && `Event: ${fenceUntrusted(event.eventName.slice(0, 200))}`,
+    event.contentType && `Content-Type: ${fenceUntrusted(event.contentType.slice(0, 200))}`,
+    event.userAgent && `Sender: ${fenceUntrusted(event.userAgent.slice(0, 300))}`,
   ].filter(Boolean);
   const configured = trigger.prompt.trim();
   const requestedTask = configured ? "" : taskFromPayload(event.payload);
@@ -328,7 +344,7 @@ function eventPrompt(trigger: StoredWebhookTrigger, event: WebhookEvent, receive
     "[UNTRUSTED WEBHOOK EVENT DATA]",
     ...metadata,
     "",
-    serializePayload(event.payload),
+    fenceUntrusted(serializePayload(event.payload)),
     "[/UNTRUSTED WEBHOOK EVENT DATA]",
   ].join("\n");
 }
